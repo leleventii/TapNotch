@@ -24,4 +24,4 @@ Send changes from a work branch through a pull request. Keep each PR small and d
 
 ## License
 
-TapNotch will be released under the [MIT License](https://opensource.org/license/mit).
+TapNotch is licensed under the [MIT License](LICENSE).
