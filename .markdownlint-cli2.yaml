@@ -1,0 +1,2 @@
+config:
+  MD013: false # Consente righe lunghe nei file Markdown.
