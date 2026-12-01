@@ -1,4 +1,12 @@
+:root {
+  --top-bar-height: calc(4.5rem + 1px);
+  scroll-padding-block-start: var(--top-bar-height);
+}
+
 .top-bar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
   background: var(--header);
   border-bottom: 1px solid var(--border);
 }
@@ -14,7 +22,7 @@
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  min-height: 4.5rem;
+  min-height: calc(var(--top-bar-height) - 1px);
   font-size: 1.4rem;
   font-weight: 850;
   letter-spacing: -0.05em;
@@ -215,7 +223,7 @@
 
 .contents {
   position: sticky;
-  top: 2rem;
+  top: calc(var(--top-bar-height) + 2rem);
 }
 
 .contents-panel {
@@ -262,14 +270,14 @@
 }
 
 @media (max-width: 44rem) {
+  :root {
+    --top-bar-height: calc(3.75rem + 1px);
+  }
+
   .top-bar-inner,
   .reader,
   .start-view {
     width: calc(100% - 2.5rem);
-  }
-
-  .top-bar-inner {
-    min-height: 3.75rem;
   }
 
   .reader {
