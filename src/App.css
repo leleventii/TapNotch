@@ -272,6 +272,11 @@
 @media (max-width: 44rem) {
   :root {
     --top-bar-height: calc(3.75rem + 1px);
+    scroll-padding-block-start: auto;
+  }
+
+  .top-bar {
+    position: static;
   }
 
   .top-bar-inner,
