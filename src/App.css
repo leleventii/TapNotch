@@ -173,6 +173,15 @@
   color: var(--accent);
 }
 
+.document-body mark {
+  background: var(--mark-background);
+  color: var(--mark-text);
+}
+
+.document-body mark a[href] {
+  color: inherit;
+}
+
 .document-body code {
   font-family: var(--mono);
 }
@@ -185,6 +194,16 @@
   border-radius: 0.65rem;
   background: var(--panel);
   font: 0.875rem/1.65 var(--mono);
+}
+
+/* Shiki puts dark and light token colors in the same markup as CSS variables.
+   data-theme selects a palette without rebuilding the code blocks. */
+.document-body :is(.shiki, .shiki span) {
+  color: var(--shiki-dark);
+}
+
+:root[data-theme='light'] .document-body :is(.shiki, .shiki span) {
+  color: var(--shiki-light);
 }
 
 .document-body .table-scroll {

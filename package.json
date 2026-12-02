@@ -12,8 +12,10 @@
   "dependencies": {
     "micromark": "4.0.3",
     "micromark-extension-gfm-table": "2.1.2",
+    "micromark-extension-highlight-mark": "1.2.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "shiki": "4.6.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

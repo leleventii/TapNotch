@@ -16,6 +16,8 @@
   --on-primary: #111309;
   --error: #ffa8a8;
   --border: #2b2b30;
+  --mark-background: #f0c967;
+  --mark-text: #2d2106;
   --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 
@@ -29,6 +31,7 @@
   --accent: #3e5700;
   --error: #9c2525;
   --border: #d2d3c8;
+  --mark-background: #ffe083;
 }
 
 @media (prefers-reduced-motion: no-preference) {

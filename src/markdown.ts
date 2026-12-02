@@ -1,13 +1,15 @@
 import { micromark } from 'micromark'
 import { gfmTable, gfmTableHtml } from 'micromark-extension-gfm-table'
+import { highlightMark, highlightMarkHtml } from 'micromark-extension-highlight-mark'
+import { highlightCodeBlocks } from './syntax-highlight'
 
-export function renderMarkdown(markdown: string) {
+export async function renderMarkdown(markdown: string) {
   const template = document.createElement('template')
 
   // micromark escapes raw HTML and strips unsafe URL protocols by default.
   template.innerHTML = micromark(markdown, {
-    extensions: [gfmTable()],
-    htmlExtensions: [gfmTableHtml()],
+    extensions: [gfmTable(), highlightMark()],
+    htmlExtensions: [gfmTableHtml(), highlightMarkHtml],
   })
 
   const anchors = new Map<string, string>()
@@ -83,5 +85,7 @@ export function renderMarkdown(markdown: string) {
     scrollArea.append(table)
   }
 
+  // Wait for any required code grammars before serializing the document for React.
+  await highlightCodeBlocks(template.content)
   return { html: template.innerHTML, headings }
 }
