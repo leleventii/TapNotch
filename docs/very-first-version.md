@@ -13,7 +13,7 @@ npm ci
 npm run dev
 ```
 
-Choose **Open Markdown** and select this file. Open **Contents** and jump to
+Choose **Open file** and select this file. Open **Contents** and jump to
 a section. Then try the [How it works](#how-it-works) link in this sentence.
 Both should take you to the same heading. **Back to start** returns you to
 the file picker screen.
@@ -28,6 +28,6 @@ the document.
 
 ## Scope of this version
 
-TapNotch opens one Markdown file at a time. Image references show their
+TapNotch opens one Markdown or source file at a time. Markdown image references show their
 alt text. Rendering relative images is a follow-up that needs access
 to the source folder or to the same GitHub commit as the document.

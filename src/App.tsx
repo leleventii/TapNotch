@@ -1,16 +1,17 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import { renderMarkdown } from './markdown'
+import { readSourceFile, renderSource } from './source'
 import example from './reader-example.md?raw'
 import './App.css'
 
 const MAX_MARKDOWN_SIZE_KIB = 512
+// Keep wrapping on by default for phones in either orientation.
+const MOBILE_READER_QUERY = '(max-width: 44rem), (orientation: landscape) and (max-width: 64rem) and (max-height: 34rem)'
 
-// the type Reader document have to respect this types:
-//name: string 
-//and the types earned from the typeof function renderMarkdown
-//so html:string and headings:{id:string; title:string; level:number}[] 
-type ReaderDocument = { name: string } & Awaited<ReturnType<typeof renderMarkdown>>
+// Checking kind tells TypeScript which fields are available for the open file.
+type ReaderDocument = ({ kind: 'markdown'; name: string } & Awaited<ReturnType<typeof renderMarkdown>>)
+  | Awaited<ReturnType<typeof renderSource>>
 
 //this function try to found the theme previosly saved in localstorage
 function initialTheme() {
@@ -28,11 +29,23 @@ function App() {
   const [readerDocument, setReaderDocument] = useState<ReaderDocument | null>(null)
   const [theme, setTheme] = useState(initialTheme)
   const [contentsOpen, setContentsOpen] = useState(false)
+  const [wrapPreference, setWrapPreference] = useState<boolean | null>(null)
+  const [narrowReader, setNarrowReader] = useState(() => window.matchMedia(MOBILE_READER_QUERY).matches)
   const [error, setError] = useState('')
   const fileInput = useRef<HTMLInputElement>(null)
   const mainView = useRef<HTMLElement>(null)
   const readVersion = useRef(0)
   const themeAction = theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'
+  // Follow the viewport until the reader chooses a wrap mode.
+  const wrapLines = wrapPreference ?? narrowReader
+
+  useEffect(() => {
+    const query = window.matchMedia(MOBILE_READER_QUERY)
+    const update = () => setNarrowReader(query.matches)
+    update()
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
 
   //thif function is trying to save the theme in the localStorage
   useLayoutEffect(() => {
@@ -61,7 +74,7 @@ function App() {
     mainView.current?.focus({ preventScroll: true })
   }
 
-  function openMarkdown(event: ChangeEvent<HTMLInputElement>) {
+  function openFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0]
     // Clearing the picker lets the same file trigger another change event.
     event.currentTarget.value = ''
@@ -70,26 +83,32 @@ function App() {
 
   async function openDocument(name: string, content: File | string) {
     const read = ++readVersion.current
-    if (typeof content !== 'string' && content.size > MAX_MARKDOWN_SIZE_KIB * 1024) {
+    const file = typeof content === 'string' ? null : content
+    const isMarkdown = !file || file.type === 'text/markdown' || /\.(md|markdown)$/i.test(name)
+    if (isMarkdown && file && file.size > MAX_MARKDOWN_SIZE_KIB * 1024) {
       setError(`This Markdown file is too large. The limit is ${MAX_MARKDOWN_SIZE_KIB} KiB.`)
       return
     }
     setError('')
 
     try {
-      const markdown = typeof content === 'string' ? content : await content.text()
+      const text = typeof content === 'string' ? content : await (isMarkdown ? content.text() : readSourceFile(content))
       if (read !== readVersion.current) return
 
-      const parsed = await renderMarkdown(markdown)
-      if (read === readVersion.current) showDocument({ name, ...parsed })
+      const nextDocument: ReaderDocument = isMarkdown
+        ? { kind: 'markdown', name, ...await renderMarkdown(text) }
+        : await renderSource(file, text)
+      if (read === readVersion.current) showDocument(nextDocument)
     } catch {
-      if (read === readVersion.current) setError('Could not open this file. Try another Markdown file.')
+      if (read === readVersion.current) {
+        setError(isMarkdown ? 'Could not open this Markdown file.' : 'Could not open this file as UTF-8 or UTF-16 text.')
+      }
     }
   }
 
   const openButton = (
     <button className="open-file" type="button" onClick={() => fileInput.current?.click()}>
-      Open Markdown
+      Open file
     </button>
   )
   const errorMessage = error && <p className="file-error" role="alert">{error}</p>
@@ -117,7 +136,7 @@ function App() {
             <span aria-hidden="true">{theme === 'dark' ? '☀' : '☾'}</span>
           </button>
           {/* ref makes the hidden input available as fileInput.current. The button opens its file picker, and onChange handles the selection. */}
-          <input ref={fileInput} type="file" accept=".md,.markdown,text/markdown" onChange={openMarkdown} hidden />
+          <input ref={fileInput} type="file" onChange={openFile} hidden />
         </div>
       </header>
 
@@ -126,29 +145,55 @@ function App() {
         ref={mainView}
         className={readerDocument ? 'reader' : 'start-view'}
         tabIndex={-1}
-        aria-label={readerDocument ? 'Markdown reader' : 'Start'}
+        aria-label={readerDocument ? 'File reader' : 'Start'}
       >
         {/* This ternary shows the reader when a document is open and the home page otherwise. */}
         {readerDocument ? (
           <>
-            <article className="page" aria-label={readerDocument.name}>
+            <article
+              className={readerDocument.kind === 'source' ? 'page source-page' : 'page'}
+              aria-label={readerDocument.name}
+              data-wrap={readerDocument.kind === 'source' ? wrapLines : undefined}
+            >
               {/* Passing null to showDocument resets readerDocument to its initial value and brings back the home page. */}
               <button className="back-to-start" type="button" onClick={() => showDocument(null)}>
                 <span aria-hidden="true">←</span> Back to start
               </button>
               {/* Show the error paragraph here when there is a message. */}
               {errorMessage}
-              {/* dangerouslySetInnerHTML inserts the HTML produced by the parser as markup.
-                  The outer braces open a JavaScript expression. The inner braces create the object with the __html property. */}
+              {readerDocument.kind === 'source' && (
+                <div className="source-heading">
+                  <h1 className="source-name">{readerDocument.name}</h1>
+                  {readerDocument.text && (
+                    <button
+                      className="wrap-toggle"
+                      type="button"
+                      aria-pressed={wrapLines}
+                      onClick={() => setWrapPreference((current) => !(current ?? narrowReader))}
+                    >
+                      Wrap lines
+                    </button>
+                  )}
+                </div>
+              )}
+              {readerDocument.kind === 'source' && readerDocument.text && (
+                <p className="source-rotate-hint">Rotate your phone for a wider code view.</p>
+              )}
+              {/* Insert the HTML produced by Micromark or Shiki. For plain source,
+                  React renders the original string as text inside <pre><code>. */}
               {readerDocument.html ? (
                 <div className="document-body" dangerouslySetInnerHTML={{ __html: readerDocument.html }} />
+              ) : readerDocument.kind === 'source' && readerDocument.text ? (
+                <div className="document-body">
+                  <pre tabIndex={0}><code>{readerDocument.text}</code></pre>
+                </div>
               ) : (
                 <p>This file is empty.</p>
               )}
             </article>
 
             {/* Render the table of contents only when the document has headings. */}
-            {readerDocument.headings.length > 0 && (
+            {readerDocument.kind === 'markdown' && readerDocument.headings.length > 0 && (
               <aside className="contents" data-open={contentsOpen}>
                 {/* CSS uses data-open, and aria-expanded tells screen readers whether the panel is open.
                     On click, !open flips the previous value between true and false. */}
