@@ -26,3 +26,28 @@ jobs:
         run: npm run lint
       - name: Build
         run: npm run build
+
+  workflows:
+    name: Workflow checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Lint GitHub Actions workflows
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -color
+      - name: Verify the Pages deployment environment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Read the environment name from the deploy job so a typo fails this check.
+          environment_path=$(ruby -ryaml -ruri -e '
+            workflow = YAML.safe_load(File.read(ARGV.fetch(0)))
+            name = workflow.dig("jobs", "deploy", "environment", "name")
+            abort "The Pages deploy job must specify an environment name." unless name.is_a?(String) && !name.strip.empty?
+            puts URI.encode_www_form_component(name).gsub("+", "%20")
+          ' .github/workflows/pages.yml)
+          gh api "repos/${GITHUB_REPOSITORY}/environments/${environment_path}" --silent
