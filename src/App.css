@@ -142,6 +142,55 @@
   color: var(--error);
 }
 
+.source-page {
+  grid-column: 1 / -1;
+  max-width: none;
+}
+
+.source-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-block-end: 1rem;
+}
+
+.source-name {
+  min-width: 0;
+  margin: 0;
+  font-size: clamp(1.5rem, 5vw, 2.5rem);
+  overflow-wrap: anywhere;
+}
+
+.source-rotate-hint {
+  display: none;
+  margin: 0 0 1rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.wrap-toggle {
+  flex: none;
+  min-height: 2.75rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.wrap-toggle:hover {
+  background: var(--panel);
+}
+
+.wrap-toggle[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .document-body {
   color: var(--muted);
   line-height: 1.7;
@@ -194,6 +243,25 @@
   border-radius: 0.65rem;
   background: var(--panel);
   font: 0.875rem/1.65 var(--mono);
+}
+
+.source-page[data-wrap='true'] pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Shiki gives each source line a span and separates them with newlines.
+   Let the spans define the line breaks so wrapped continuations can hang. */
+.source-page[data-wrap='true'] .shiki > code {
+  white-space: normal;
+}
+
+.source-page[data-wrap='true'] .shiki .line {
+  display: block;
+  min-height: 1lh;
+  padding-inline-start: 2ch;
+  text-indent: -2ch;
+  white-space: pre-wrap;
 }
 
 /* Shiki puts dark and light token colors in the same markup as CSS variables.
@@ -289,6 +357,10 @@
 }
 
 @media (max-width: 44rem) {
+  .source-page pre {
+    padding-inline: 0.65rem;
+  }
+
   :root {
     --top-bar-height: calc(3.75rem + 1px);
     scroll-padding-block-start: auto;
@@ -363,5 +435,65 @@
 
   .open-file {
     padding-inline: 0.6rem;
+  }
+}
+
+@media (max-width: 44rem) and (orientation: portrait) {
+  .source-heading:has(+ .source-rotate-hint) {
+    margin-block-end: 0.35rem;
+  }
+
+  .source-rotate-hint {
+    display: block;
+  }
+}
+
+/* A phone in landscape has room across the screen and little room above the code. */
+@media (orientation: landscape) and (max-width: 64rem) and (max-height: 34rem) {
+  :root:has(.source-page) {
+    --top-bar-height: calc(3.75rem + 1px);
+    scroll-padding-block-start: auto;
+  }
+
+  #root:has(.source-page) > .top-bar {
+    position: static;
+  }
+
+  .reader:has(> .source-page) {
+    display: block;
+    width: 100%;
+    padding-block: 0.75rem;
+    padding-inline: max(0.75rem, env(safe-area-inset-left)) max(0.75rem, env(safe-area-inset-right));
+  }
+
+  .source-page {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.5rem 1rem;
+  }
+
+  .source-page > .back-to-start {
+    grid-area: 1 / 1;
+    margin: 0;
+  }
+
+  .source-heading {
+    grid-area: 1 / 2;
+    margin: 0;
+  }
+
+  .source-name {
+    font-size: clamp(1.25rem, 3vw, 1.75rem);
+  }
+
+  .source-page pre {
+    font-size: 0.75rem;
+    line-height: 1.55;
+  }
+
+  .source-page > :is(.document-body, p) {
+    grid-column: 1 / -1;
+    min-width: 0;
   }
 }

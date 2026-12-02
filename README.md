@@ -8,7 +8,7 @@ The name comes from the thumb notch on the edge of a reference book. In TapNotch
 
 ## First milestone · v0.1 First Reader
 
-TapNotch is in early development. The first release starts with a Markdown file on your device. You’ll be able to open it, jump between headings, follow links, and read highlighted code blocks on a small screen. It’ll support light and dark modes.
+TapNotch is in early development. The first release opens local Markdown and source files. You can jump between Markdown headings, follow links, and read highlighted code on a small screen in light or dark mode.
 
 ## Where it’s going
 

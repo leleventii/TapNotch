@@ -13,47 +13,46 @@ const extraAliases = new Map([
   ['xhtml', 'xml'],
 ])
 
+export async function highlightCode(source: string, label: string) {
+  // Both a Markdown fence and a source file can supply a language label.
+  // Shiki knows the full catalog, so TapNotch only needs to normalize the label.
+  const normalized = label.toLowerCase()
+  const language = extraAliases.get(normalized) ?? normalized
+
+  try {
+    // import() lets the browser download Shiki when a document needs it.
+    const shiki = await import('shiki')
+    if (!Object.hasOwn(shiki.bundledLanguages, language)) return null
+
+    // codeToHtml loads the language and its dependencies on demand. It escapes
+    // the original source and returns a <pre><code> block with both palettes.
+    return await shiki.codeToHtml(source, {
+      lang: language as BundledLanguage,
+      themes: { light: 'github-light', dark: 'github-dark' },
+      defaultColor: false,
+      tabindex: 0,
+      transformers: [{
+        code(node) {
+          this.addClassToHast(node, `${languagePrefix}${label}`)
+        },
+      }],
+    })
+  } catch {
+    // A failed download or grammar should still leave the original code readable.
+    return null
+  }
+}
+
 export async function highlightCodeBlocks(root: DocumentFragment) {
   // Micromark turns a fence such as ```py into <pre><code class="language-py">.
   // The selector picks only those blocks, leaving unlabeled code alone.
   const blocks = root.querySelectorAll<HTMLElement>(`pre > code[class^="${languagePrefix}"]`)
-  if (!blocks.length) return
-
-  // import() lets the browser download Shiki when a document needs it.
-  // If that download fails, the document can still use Micromark's plain code blocks.
-  const shiki = await import('shiki').catch(() => undefined)
-  if (!shiki) return
-
   // Start the jobs together so independent grammar downloads can run in parallel.
   await Promise.all(Array.from(blocks, async (code) => {
-    const label = code.className.slice(languagePrefix.length).toLowerCase()
-    const language = extraAliases.get(label) ?? label
     const pre = code.parentElement
-    if (!pre || !Object.hasOwn(shiki.bundledLanguages, language)) return
-
-    try {
-      // codeToHtml reuses Shiki's highlighter and loads this language and its
-      // dependencies on demand. textContent provides the original source as text.
-      const html = await shiki.codeToHtml(code.textContent, {
-        lang: language as BundledLanguage,
-        themes: { light: 'github-light', dark: 'github-dark' },
-        // Shiki writes both palettes as CSS variables. Switching themes needs
-        // only a CSS change, so the document does not have to be parsed again.
-        defaultColor: false,
-        tabindex: 0,
-        transformers: [{
-          code(node) {
-            // Preserve the Markdown fence class on the new <code> element.
-            this.addClassToHast(node, code.className)
-          },
-        }],
-      })
-
-      // Shiki returns its own escaped <pre><code> markup. Replace the old block
-      // inside the detached fragment only after the highlighted version is ready.
-      pre.outerHTML = html
-    } catch {
-      // Keep the original escaped block if its grammar cannot load or render.
-    }
+    if (!pre) return
+    const label = code.className.slice(languagePrefix.length)
+    const html = await highlightCode(code.textContent, label)
+    if (html) pre.outerHTML = html
   }))
 }
