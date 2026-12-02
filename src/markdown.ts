@@ -85,6 +85,7 @@ export async function renderMarkdown(markdown: string) {
     scrollArea.append(table)
   }
 
+  // Wait for any required code grammars before serializing the document for React.
   await highlightCodeBlocks(template.content)
   return { html: template.innerHTML, headings }
 }

@@ -196,28 +196,14 @@
   font: 0.875rem/1.65 var(--mono);
 }
 
-.document-body pre :is(.hljs-keyword, .hljs-selector-tag, .hljs-tag, .hljs-doctag, .hljs-template-tag) {
-  color: var(--code-keyword);
+/* Shiki puts dark and light token colors in the same markup as CSS variables.
+   data-theme selects a palette without rebuilding the code blocks. */
+.document-body :is(.shiki, .shiki span) {
+  color: var(--shiki-dark);
 }
 
-.document-body pre :is(.hljs-string, .hljs-regexp, .hljs-addition) {
-  color: var(--code-string);
-}
-
-.document-body pre :is(.hljs-number, .hljs-literal, .hljs-attr, .hljs-attribute, .hljs-meta, .hljs-variable, .hljs-operator) {
-  color: var(--code-number);
-}
-
-.document-body pre :is(.hljs-title, .hljs-name, .hljs-built_in, .hljs-type, .hljs-selector-class, .hljs-section, .hljs-symbol) {
-  color: var(--code-name);
-}
-
-.document-body pre :is(.hljs-comment, .hljs-quote, .hljs-code, .hljs-formula) {
-  color: var(--code-comment);
-}
-
-.document-body pre .hljs-deletion {
-  color: var(--error);
+:root[data-theme='light'] .document-body :is(.shiki, .shiki span) {
+  color: var(--shiki-light);
 }
 
 .document-body .table-scroll {
