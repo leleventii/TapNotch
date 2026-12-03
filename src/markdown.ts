@@ -1,9 +1,12 @@
 import { micromark } from 'micromark'
 import { gfmTable, gfmTableHtml } from 'micromark-extension-gfm-table'
 import { highlightMark, highlightMarkHtml } from 'micromark-extension-highlight-mark'
+import { resolveRepositoryLink } from './github'
+import type { RepositoryFile, RepositoryLink } from './github'
+import { renderMermaidDiagrams } from './mermaid-diagrams'
 import { highlightCodeBlocks } from './syntax-highlight'
 
-export async function renderMarkdown(markdown: string) {
+export async function renderMarkdown(markdown: string, file?: RepositoryFile) {
   const template = document.createElement('template')
 
   // micromark escapes raw HTML and strips unsafe URL protocols by default.
@@ -46,15 +49,17 @@ export async function renderMarkdown(markdown: string) {
     return { id, title, level: Number(heading.tagName.slice(1)) }
   })
 
-  // A single imported file has no base directory for neighbouring assets.
+  const repositoryLinks: RepositoryLink[] = []
   for (const link of template.content.querySelectorAll<HTMLAnchorElement>('a[href]')) {
-    //so for each link found we extract the href if is not null otherwise we set href ''
     const href = link.getAttribute('href') ?? ''
-    const anchor = anchors.get(href) 
-    
-    //now if the href is anchor we set the right object to link otherwhise we use the link
+    const anchor = anchors.get(href)
+    const repositoryLink = file && href && !href.startsWith('#') ? resolveRepositoryLink(file, href) : null
     if (anchor) {
       link.setAttribute('href', anchor)
+    } else if (repositoryLink) {
+      // Keep a GitHub URL for opening in another tab. A regular click stays in the reader.
+      link.dataset.repositoryLink = String(repositoryLinks.push(repositoryLink) - 1)
+      link.href = repositoryLink.href
     } else if (/^https?:\/\//i.test(href)) {
       // The prefix check accepts http:// and https:// regardless of case.
       link.target = '_blank'
@@ -85,7 +90,8 @@ export async function renderMarkdown(markdown: string) {
     scrollArea.append(table)
   }
 
-  // Wait for any required code grammars before serializing the document for React.
+  // Mermaid replaces valid diagram fences before Shiki processes the remaining code.
+  await renderMermaidDiagrams(template.content)
   await highlightCodeBlocks(template.content)
-  return { html: template.innerHTML, headings }
+  return { html: template.innerHTML, headings, anchors, repositoryLinks }
 }

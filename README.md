@@ -10,9 +10,16 @@ The name comes from the thumb notch on the edge of a reference book. In TapNotch
 
 TapNotch is in early development. The first release opens local Markdown and source files. You can jump between Markdown headings, follow links, and read highlighted code on a small screen in light or dark mode.
 
+## Browse a public GitHub repository
+
+Paste a URL such as `https://github.com/leleventii/TapNotch` and select **Browse repository**. TapNotch opens the default branch. Select a folder to explore it or a file to open it in the reader.
+
+Markdown links to files in the same repository open in the reader. A link to a heading jumps to that section. Mermaid fences render as diagrams, with the original code visible when a diagram cannot render.
+
+The browser reads public files directly from GitHub without signing in. GitHub allows 60 unauthenticated API requests per hour per IP. TapNotch reuses visited folder listings for the current repository. Markdown previews are limited to 512 KiB and source previews to 1 MiB. Binary files are unsupported.
+
 ## Where it’s going
 
-- **Read from GitHub.** Open a public repository and browse its README and Markdown guides.
 - **Follow a reading path.** Maintainers can optionally add a `reader.yaml` manifest to define chapters and their order. TapNotch will use the repository’s existing Markdown when there’s no manifest.
 - **Pick up where you left off.** Save reading progress and bookmarks on your device, then keep reading offline once content has been downloaded.
 

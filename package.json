@@ -10,6 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "mermaid": "12.4.1",
     "micromark": "4.0.3",
     "micromark-extension-gfm-table": "2.1.2",
     "micromark-extension-highlight-mark": "1.2.0",
