@@ -41,11 +41,12 @@
 }
 
 .reader {
+  --reader-padding-top: clamp(2.5rem, 8vw, 6rem);
   display: grid;
   grid-template-columns: minmax(0, 1fr) 15rem;
   align-items: start;
   gap: clamp(2rem, 8vw, 8rem);
-  padding-block: clamp(2.5rem, 8vw, 6rem);
+  padding-block: var(--reader-padding-top);
 }
 
 .page {
@@ -309,8 +310,9 @@
 }
 
 .contents {
+  --contents-top: calc(var(--top-bar-height) + 2rem);
   position: sticky;
-  top: calc(var(--top-bar-height) + 2rem);
+  top: var(--contents-top);
 }
 
 .contents-panel {
@@ -354,6 +356,56 @@
 
 .contents-toggle {
   display: none;
+}
+
+@media (width > 44rem) {
+  .contents-panel {
+    display: flex;
+    flex-direction: column;
+    /* Fit even before the panel reaches its sticky position. */
+    max-block-size: max(0px, calc(100dvh - var(--top-bar-height) - var(--reader-padding-top) - 1rem));
+    padding: 0.75rem 0.5rem 0.5rem;
+  }
+
+  .contents-heading {
+    flex: none;
+    margin: 0;
+    padding: 0 0.5rem 0.6rem;
+    border-block-end: 1px solid var(--border);
+  }
+
+  /* Only the list scrolls. Leave the label visible and keep wheel events in the list. */
+  .contents-panel > ul {
+    min-block-size: 0;
+    margin-block-start: 0.35rem;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-width: thin;
+  }
+
+  .contents-panel a {
+    padding: 0.45rem 0.5rem;
+    border-radius: 0.35rem;
+    line-height: 1.35;
+  }
+
+  .contents-panel :is([data-level='1'], [data-level='2']) > a {
+    color: var(--text);
+    font-weight: 650;
+  }
+
+  .contents-panel :is([data-level='4'], [data-level='5'], [data-level='6']) {
+    padding-inline-start: 1.45rem;
+  }
+
+  .contents-panel a:is(:hover, :focus-visible) {
+    background: var(--header);
+    color: var(--accent);
+  }
+
+  .contents-panel a:focus-visible {
+    outline-offset: -2px;
+  }
 }
 
 @media (max-width: 44rem) {
