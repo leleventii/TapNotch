@@ -212,7 +212,7 @@ function App() {
                     {/* map creates one <li> per heading. The braces in ({ id, title, level }) extract the heading's fields.
                         key helps React identify each item when the list changes. */}
                     {readerDocument.headings.map(({ id, title, level }) => (
-                      <li key={id} className={level > 2 ? 'nested-heading' : undefined}>
+                      <li key={id} data-level={level} className={level > 2 ? 'nested-heading' : undefined}>
                         {/* The link jumps to the heading with that ID. Clicking it also closes the table of contents on mobile. */}
                         <a href={`#${id}`} onClick={() => setContentsOpen(false)}>{title}</a>
                       </li>
