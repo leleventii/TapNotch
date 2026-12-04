@@ -1,17 +1,21 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { ChangeEvent } from 'react'
+import type { ChangeEvent, MouseEvent } from 'react'
+import { downloadFile } from './github'
+import type { RemoteFile } from './github'
 import { renderMarkdown } from './markdown'
-import { readSourceFile, renderSource } from './source'
+import { isMarkdownFile, MAX_MARKDOWN_SIZE_KIB, readSourceFile, renderSource } from './source'
+import RepositoryBrowser from './RepositoryBrowser'
 import example from './reader-example.md?raw'
 import './App.css'
 
-const MAX_MARKDOWN_SIZE_KIB = 512
 // Keep wrapping on by default for phones in either orientation.
 const MOBILE_READER_QUERY = '(max-width: 44rem), (orientation: landscape) and (max-width: 64rem) and (max-height: 34rem)'
 
 // Checking kind tells TypeScript which fields are available for the open file.
-type ReaderDocument = ({ kind: 'markdown'; name: string } & Awaited<ReturnType<typeof renderMarkdown>>)
+type ReaderDocument = (
+  ({ kind: 'markdown'; name: string } & Awaited<ReturnType<typeof renderMarkdown>>)
   | Awaited<ReturnType<typeof renderSource>>
+) & { fromRepository: boolean; sectionId?: string }
 
 //this function try to found the theme previosly saved in localstorage
 function initialTheme() {
@@ -32,9 +36,11 @@ function App() {
   const [wrapPreference, setWrapPreference] = useState<boolean | null>(null)
   const [narrowReader, setNarrowReader] = useState(() => window.matchMedia(MOBILE_READER_QUERY).matches)
   const [error, setError] = useState('')
+  const [followingLink, setFollowingLink] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const mainView = useRef<HTMLElement>(null)
   const readVersion = useRef(0)
+  const linkedFileRequest = useRef<AbortController | null>(null)
   const themeAction = theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'
   // Follow the viewport until the reader chooses a wrap mode.
   const wrapLines = wrapPreference ?? narrowReader
@@ -56,10 +62,22 @@ function App() {
       // The selected theme still works for the current page if storage is unavailable.
     }
   }, [theme])
+
+  useLayoutEffect(() => {
+    const section = readerDocument?.sectionId && document.getElementById(readerDocument.sectionId)
+    if (section) {
+      // The destination heading is only available after React commits the new document.
+      window.history.replaceState(window.history.state, '', `#${section.id}`)
+      section.focus({ preventScroll: true })
+      section.scrollIntoView({ block: 'start', behavior: 'instant' })
+    }
+  }, [readerDocument])
   
   function showDocument(nextDocument: ReaderDocument | null) {
     // Ignore any file read that finishes after navigation.
     readVersion.current++
+    linkedFileRequest.current?.abort()
+    setFollowingLink(false)
     
      
     setReaderDocument(nextDocument) //if we actually have a  new document 
@@ -78,30 +96,83 @@ function App() {
     const file = event.currentTarget.files?.[0]
     // Clearing the picker lets the same file trigger another change event.
     event.currentTarget.value = ''
-    if (file) void openDocument(file.name, file)
+    if (file) {
+      linkedFileRequest.current?.abort()
+      setFollowingLink(false)
+      void openDocument(file.name, file)
+    }
   }
 
-  async function openDocument(name: string, content: File | string) {
+  async function openDocument(name: string, content: File | string | RemoteFile) {
     const read = ++readVersion.current
-    const file = typeof content === 'string' ? null : content
-    const isMarkdown = !file || file.type === 'text/markdown' || /\.(md|markdown)$/i.test(name)
+    const remote = typeof content !== 'string' && 'load' in content
+    const isCurrent = () => read === readVersion.current && (!remote || !content.signal.aborted)
+    setError('')
+
+    // Both local and GitHub files use the same renderer. GitHub files are read
+    // with strict text decoding so binaries never reach either renderer.
+    const loaded = remote ? await content.load : content
+    const file = typeof loaded === 'string' ? null : loaded
+    if (!isCurrent()) return
+    const isMarkdown = !file || file.type === 'text/markdown' || isMarkdownFile(name)
     if (isMarkdown && file && file.size > MAX_MARKDOWN_SIZE_KIB * 1024) {
       setError(`This Markdown file is too large. The limit is ${MAX_MARKDOWN_SIZE_KIB} KiB.`)
       return
     }
-    setError('')
 
     try {
-      const text = typeof content === 'string' ? content : await (isMarkdown ? content.text() : readSourceFile(content))
-      if (read !== readVersion.current) return
+      const text = typeof loaded === 'string' ? loaded : await (isMarkdown && !remote ? loaded.text() : readSourceFile(loaded))
+      if (!isCurrent()) return
 
-      const nextDocument: ReaderDocument = isMarkdown
-        ? { kind: 'markdown', name, ...await renderMarkdown(text) }
+      const nextDocument = isMarkdown
+        ? { kind: 'markdown' as const, name, ...await renderMarkdown(text, remote ? content.location : undefined) }
         : await renderSource(file, text)
-      if (read === readVersion.current) showDocument(nextDocument)
+      if (isCurrent()) {
+        const sectionId = remote && content.fragment && nextDocument.kind === 'markdown'
+          ? nextDocument.anchors.get(content.fragment)?.slice(1)
+          : undefined
+        showDocument({ ...nextDocument, fromRepository: remote, sectionId })
+        return true
+      }
     } catch {
-      if (read === readVersion.current) {
+      if (isCurrent()) {
+        if (remote) throw new Error('Could not preview this file as UTF-8 or UTF-16 text.')
         setError(isMarkdown ? 'Could not open this Markdown file.' : 'Could not open this file as UTF-8 or UTF-16 text.')
+      }
+    }
+  }
+
+  async function followRepositoryLink(event: MouseEvent<HTMLDivElement>) {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
+        event.shiftKey || event.altKey || readerDocument?.kind !== 'markdown' ||
+        !(event.target instanceof Element)) return
+
+    const anchor = event.target.closest<HTMLAnchorElement>('a[data-repository-link]')
+    if (!anchor) return
+    const link = readerDocument.repositoryLinks[Number(anchor.dataset.repositoryLink)]
+    if (!link) return
+
+    event.preventDefault()
+    linkedFileRequest.current?.abort()
+    const request = new AbortController()
+    linkedFileRequest.current = request
+    const { signal } = request
+    setFollowingLink(true)
+    try {
+      await openDocument(link.path[link.path.length - 1], {
+        location: link,
+        fragment: link.fragment,
+        load: downloadFile(link, signal),
+        signal,
+      })
+    } catch (error) {
+      if (!signal.aborted) {
+        setError(error instanceof Error && !(error instanceof TypeError) ? error.message : 'Could not reach GitHub. Try again.')
+      }
+    } finally {
+      if (linkedFileRequest.current === request) {
+        linkedFileRequest.current = null
+        setFollowingLink(false)
       }
     }
   }
@@ -122,8 +193,7 @@ function App() {
           {/* aria-hidden hides the decorative symbol from screen readers. */}
           <span className="wordmark-notch" aria-hidden="true" />
           <span className="wordmark">TapNotch</span>
-          {/* Curly braces let you use JavaScript in JSX. With &&, the button appears here only when a document is open. */}
-          {readerDocument && openButton}
+          <div className="header-open" data-reading={readerDocument !== null}>{openButton}</div>
           {/* onClick receives a function to run when clicked. The function passed to setTheme picks the next theme from the previous one. */}
           <button
             className="theme-toggle"
@@ -147,20 +217,20 @@ function App() {
         tabIndex={-1}
         aria-label={readerDocument ? 'File reader' : 'Start'}
       >
-        {/* This ternary shows the reader when a document is open and the home page otherwise. */}
-        {readerDocument ? (
+        {readerDocument && (
           <>
             <article
               className={readerDocument.kind === 'source' ? 'page source-page' : 'page'}
               aria-label={readerDocument.name}
               data-wrap={readerDocument.kind === 'source' ? wrapLines : undefined}
             >
-              {/* Passing null to showDocument resets readerDocument to its initial value and brings back the home page. */}
+              {/* Closing the file reveals the start view and its cached repository folder. */}
               <button className="back-to-start" type="button" onClick={() => showDocument(null)}>
-                <span aria-hidden="true">←</span> Back to start
+                <span aria-hidden="true">←</span> {readerDocument.fromRepository ? 'Back to repository' : 'Back to start'}
               </button>
               {/* Show the error paragraph here when there is a message. */}
               {errorMessage}
+              {followingLink && <p className="repository-status" role="status">Opening linked file…</p>}
               {readerDocument.kind === 'source' && (
                 <div className="source-heading">
                   <h1 className="source-name">{readerDocument.name}</h1>
@@ -182,7 +252,11 @@ function App() {
               {/* Insert the HTML produced by Micromark or Shiki. For plain source,
                   React renders the original string as text inside <pre><code>. */}
               {readerDocument.html ? (
-                <div className="document-body" dangerouslySetInnerHTML={{ __html: readerDocument.html }} />
+                <div
+                  className="document-body"
+                  onClick={followRepositoryLink}
+                  dangerouslySetInnerHTML={{ __html: readerDocument.html }}
+                />
               ) : readerDocument.kind === 'source' && readerDocument.text ? (
                 <div className="document-body">
                   <pre tabIndex={0}><code>{readerDocument.text}</code></pre>
@@ -222,24 +296,25 @@ function App() {
               </aside>
             )}
           </>
-        ) : (
-          <>
-            {/* The home page reuses openButton and the error message defined above. */}
-            <h1>Read the repo<span>.</span></h1>
-            <div className="start-actions">
-              {openButton}
-              {/* The bundled example uses the same rendering path as a selected file. */}
-              <button
-                className="try-example"
-                type="button"
-                onClick={() => void openDocument('Example document', example)}
-              >
-                Try an example
-              </button>
-            </div>
-            {errorMessage}
-          </>
         )}
+        {/* Keeping this view mounted preserves the folder when returning from a file. */}
+        <div className="start-screen" hidden={readerDocument !== null}>
+          <div className="start-intro">
+            <h1>Read the repo<span>.</span></h1>
+            <p>A reader for Markdown and source code.</p>
+          </div>
+          {readerDocument === null && errorMessage}
+          <RepositoryBrowser visible={readerDocument === null} onOpenFile={openDocument}>
+            {openButton}
+            <button
+              className="try-example"
+              type="button"
+              onClick={() => void openDocument('Example document', example)}
+            >
+              Try an example
+            </button>
+          </RepositoryBrowser>
+        </div>
       </main>
     </>
   )

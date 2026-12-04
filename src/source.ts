@@ -1,6 +1,11 @@
 import { highlightCode } from './syntax-highlight'
 
+export const MAX_MARKDOWN_SIZE_KIB = 512
 const MAX_HIGHLIGHTED_SOURCE_BYTES = 512 * 1024
+
+export function isMarkdownFile(name: string) {
+  return /\.(md|markdown)$/i.test(name)
+}
 
 // Most extensions are already Shiki IDs or aliases, including rs, tsx, and vue.
 // This table only handles file names and extensions that use a different label.

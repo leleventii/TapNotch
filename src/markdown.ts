@@ -1,15 +1,69 @@
 import { micromark } from 'micromark'
+import type { Options } from 'micromark'
 import { gfmTable, gfmTableHtml } from 'micromark-extension-gfm-table'
 import { highlightMark, highlightMarkHtml } from 'micromark-extension-highlight-mark'
+import { resolveRepositoryLink } from './github'
+import type { RepositoryFile, RepositoryLink } from './github'
+import { renderMermaidDiagrams } from './mermaid-diagrams'
 import { highlightCodeBlocks } from './syntax-highlight'
 
-export async function renderMarkdown(markdown: string) {
+type HtmlExtension = NonNullable<Options['htmlExtensions']>[number]
+type HtmlHandler = NonNullable<NonNullable<HtmlExtension['exit']>['htmlFlow']>
+
+const wikiHtml: HtmlExtension = {
+  enter: {
+    htmlFlow() {
+      this.lineEndingIfNeeded()
+      return this.buffer()
+    },
+    htmlText() {
+      return this.buffer()
+    },
+  },
+  exit: {
+    htmlFlow: renderWikiHtml,
+    htmlText: renderWikiHtml,
+  },
+}
+
+function renderWikiHtml(this: ThisParameterType<HtmlHandler>): undefined {
+  // Micromark has already escaped this HTML. Only emit these fixed, safe tags.
+  // Fenced code and inline code never pass through these HTML handlers.
+  const html = this.resume().replace(
+    /&lt;!--(?:[\s\S]*?--&gt;|[\s\S]*$)|&lt;(\/?)(details|summary)(\s+open)?[\t ]*&gt;/gi,
+    (match, slash: string | undefined, tag: string | undefined, open: string | undefined) => {
+      if (!tag) return ''
+      tag = tag.toLowerCase()
+      if (open && (slash || tag !== 'details')) return match
+      return `<${slash}${tag}${open ? ' open' : ''}>`
+    },
+  )
+  return this.raw(html)
+}
+
+function localFragment(href: string) {
+  try {
+    if (href.startsWith('#')) return decodeURIComponent(href)
+    if (!/^https?:\/\//i.test(href)) return ''
+    const url = new URL(href)
+    const current = window.location
+    // Some generated indexes link to this page's full reader URL.
+    if (url.origin === current.origin && url.pathname === current.pathname && url.search === current.search) {
+      return decodeURIComponent(url.hash)
+    }
+  } catch {
+    // Leave malformed links to the normal link handling.
+  }
+  return ''
+}
+
+export async function renderMarkdown(markdown: string, file?: RepositoryFile) {
   const template = document.createElement('template')
 
   // micromark escapes raw HTML and strips unsafe URL protocols by default.
   template.innerHTML = micromark(markdown, {
     extensions: [gfmTable(), highlightMark()],
-    htmlExtensions: [gfmTableHtml(), highlightMarkHtml],
+    htmlExtensions: [gfmTableHtml(), highlightMarkHtml, wikiHtml],
   })
 
   const anchors = new Map<string, string>()
@@ -46,15 +100,19 @@ export async function renderMarkdown(markdown: string) {
     return { id, title, level: Number(heading.tagName.slice(1)) }
   })
 
-  // A single imported file has no base directory for neighbouring assets.
+  const headingTargets = new Set(headings.map(({ id }) => `#${id}`))
+  const repositoryLinks: RepositoryLink[] = []
   for (const link of template.content.querySelectorAll<HTMLAnchorElement>('a[href]')) {
-    //so for each link found we extract the href if is not null otherwise we set href ''
     const href = link.getAttribute('href') ?? ''
-    const anchor = anchors.get(href) 
-    
-    //now if the href is anchor we set the right object to link otherwhise we use the link
+    const fragment = localFragment(href)
+    const anchor = anchors.get(fragment) ?? (headingTargets.has(fragment) ? fragment : '')
+    const repositoryLink = !anchor && file && href && !href.startsWith('#') ? resolveRepositoryLink(file, href) : null
     if (anchor) {
       link.setAttribute('href', anchor)
+    } else if (repositoryLink) {
+      // Keep a GitHub URL for opening in another tab. A regular click stays in the reader.
+      link.dataset.repositoryLink = String(repositoryLinks.push(repositoryLink) - 1)
+      link.href = repositoryLink.href
     } else if (/^https?:\/\//i.test(href)) {
       // The prefix check accepts http:// and https:// regardless of case.
       link.target = '_blank'
@@ -85,7 +143,8 @@ export async function renderMarkdown(markdown: string) {
     scrollArea.append(table)
   }
 
-  // Wait for any required code grammars before serializing the document for React.
+  // Mermaid replaces valid diagram fences before Shiki processes the remaining code.
+  await renderMermaidDiagrams(template.content)
   await highlightCodeBlocks(template.content)
-  return { html: template.innerHTML, headings }
+  return { html: template.innerHTML, headings, anchors, repositoryLinks }
 }

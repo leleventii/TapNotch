@@ -15,3 +15,11 @@ To run TapNotch locally, open the repository folder and run:
 npm install
 npm run dev
 ```
+
+## Reading a diagram
+
+```mermaid
+flowchart LR
+    A[Open a repository] --> B[Choose a file]
+    B --> C[Read in TapNotch]
+```
