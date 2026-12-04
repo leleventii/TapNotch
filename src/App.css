@@ -512,6 +512,31 @@
   color: var(--accent);
 }
 
+.document-body details {
+  margin-block: var(--space-3);
+  padding-inline: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--header);
+}
+
+.document-body summary {
+  min-block-size: var(--touch-size);
+  align-content: center;
+  padding-block: var(--space-1);
+  color: var(--text);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.document-body summary::marker {
+  color: var(--accent);
+}
+
+.document-body details[open] > summary {
+  border-block-end: 1px solid var(--border);
+}
+
 .document-body .mermaid-diagram {
   display: block;
   max-inline-size: 100%;
@@ -575,6 +600,8 @@
 }
 
 .document-body .table-scroll {
+  inline-size: fit-content;
+  max-inline-size: 100%;
   margin-block: var(--space-3);
   overflow-x: auto;
   border: 1px solid var(--border);
@@ -582,13 +609,15 @@
 }
 
 .document-body table {
-  width: 100%;
   border-collapse: collapse;
-  font-size: 0.9rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
 }
 
 .document-body :is(th, td) {
-  min-width: var(--space-5);
+  min-inline-size: var(--space-8);
+  max-inline-size: 28ch;
   padding: var(--space-1) var(--space-2);
   border-bottom: 1px solid var(--border);
   vertical-align: top;
@@ -601,6 +630,10 @@
 
 .document-body th:not([align]) {
   text-align: start;
+}
+
+.document-body tbody tr:nth-child(even) {
+  background: color-mix(in srgb, var(--panel) 64%, var(--background));
 }
 
 .document-body tbody tr:last-child td,
@@ -715,6 +748,10 @@
   }
 
   .source-page pre {
+    padding-inline: var(--space-1);
+  }
+
+  .document-body :is(th, td) {
     padding-inline: var(--space-1);
   }
 
